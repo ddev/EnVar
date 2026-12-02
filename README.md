@@ -4,7 +4,7 @@ Copied/forked from https://github.com/GsNSIS/EnVar 2025-04-24 so that
 DDEV has a build version that it can depend on, since we don't know
 the maintenance status of the upstream.
 
-![Build NSIS Plugin Dll's and Artifacts](https://github.com/GsNSIS/EnVar/workflows/Build%20NSIS%20Plugin%20Dll's%20and%20Artifacts/badge.svg)
+[![Build NSIS Plugin Dll's and Artifacts](https://github.com/ddev/EnVar/actions/workflows/ci.yml/badge.svg)](https://github.com/ddev/EnVar/actions/workflows/ci.yml)
 
 Originally coded by Jason Ross aka JasonFriday13 on the forums.
 
@@ -85,7 +85,7 @@ For a example NSIS script visit [Docs/example.nsi](https://github.com/GsNSIS/EnV
 
 ### System Requirements
 
-* Visual Studio 2015 or higher
+* Visual Studio 2022 or higher, with the v143 toolset
 * PowerShell 3.0 or higher (to run the build script)
 * PowerShell Module [Invoke-MsBuild](https://github.com/deadlydog/Invoke-MsBuild#readme)
   (to run the build script)
@@ -101,11 +101,40 @@ Install-Module -Name Invoke-MsBuild -Force
 ### Build and deploy
 
 All build and deploy actions are implemented in a PowerShell
-[build script](https://github.com/GsNSIS/EnVar/tree/master/Bin/Build.ps1).
+[build script](Bin/Build.ps1).
 
 Run `help Bin\Build` to get a detailed description of the available steps.
 
 For a normal build and deploy run simply call the script without any parameters.
+
+### Releasing
+
+DDEV's installer build (`.ci-scripts/nsis_setup.sh` in ddev/ddev) downloads
+`EnVar-Plugin.zip` from the latest release here.
+
+1. Merge the changes to `main` and wait for the CI run to pass.
+2. Tag `main` with the next version and push the tag:
+
+   ```bash
+   git switch main && git pull
+   git tag v0.3.2
+   git push origin v0.3.2
+   ```
+
+3. The tag push runs the [CI workflow](https://github.com/ddev/EnVar/actions/workflows/ci.yml).
+   Its `release` job publishes the release with `EnVar-Plugin.zip`, and with notes
+   generated from the merged pull requests.
+
+If the build fails, delete the tag with `git push --delete origin v0.3.2`,
+fix the problem, and tag again.
+
+You can also create the release in the web UI: "Draft a new release", a new tag
+such as `v0.3.2` on `main`, "Generate release notes", and "Publish release". The
+new tag runs the same workflow, which attaches `EnVar-Plugin.zip` to that release
+a few minutes later. Until then the latest release has no zip, so DDEV's installer
+build fails to download it. If the build fails, the release stays without the zip
+until you fix the problem and run the
+[workflow](https://github.com/ddev/EnVar/actions/workflows/ci.yml) again for the tag.
 
 ## License
 

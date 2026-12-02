@@ -1,89 +1,78 @@
 name: Build NSIS Plugin Dll's and Artifacts
 on:
   pull_request:
-    types: [opened, reopened, synchronize]
     paths:
       - '*.sln'
-      - '*.vcproj'
       - '*.vcxproj'
       - 'Bin/Build.ps1'
-      - 'Src/**.c'
-      - 'Src/**.h'
-      - 'Src/**.lib'
-      - 'Tests/plugin_test.nsi'
+      - 'Src/**'
+      - 'Tests/PluginTest.nsi'
+      - '.github/workflows/**'
   push:
-    branches:    
+    branches:
       - main
-      - master # remove onces migrated to main
-    tags:        
-      - v*
+    # A tag push runs every time: GitHub doesn't apply path filters to tags
+    tags:
+      - 'v*'
     paths:
       - '*.sln'
-      - '*.vcproj'
       - '*.vcxproj'
       - 'Bin/Build.ps1'
-      - 'Src/**.c'
-      - 'Src/**.h'
-      - 'Src/**.lib'
-      - 'Tests/plugin_test.nsi'
+      - 'Src/**'
+      - 'Tests/PluginTest.nsi'
+      - '.github/workflows/**'
+  workflow_dispatch:
 jobs:
   build:
-    name: Build Dll's
-    runs-on: windows-latest
+    name: Build and test
+    # windows-2022 has Visual Studio 2022 (toolset v143) and NSIS 3.10, which the plugin test needs
+    runs-on: windows-2022
     steps:
-      # checkout code from repo
       - name: Checkout
-        uses: actions/checkout@v1
-      # Install Modules
-      - name: Setup Build Script
+        uses: actions/checkout@v7
+      - name: Install Invoke-MsBuild
         run: Install-Module -Name Invoke-MsBuild -Force
-      # use msbuild to build the solution
-      - name: Build Plugin
+      - name: Build plugin
         run: Bin\Build.ps1 New-Build
-      # upload artifacts
-      - name: Publish Lib Artifact
-        uses: actions/upload-artifact@v1
+      - name: Create EnVar-Plugin.zip
+        run: |
+          Bin\Build.ps1 New-Distribution
+          Bin\Build.ps1 Compress-Distribution
+      - name: Test plugin
+        run: |
+          Bin\Build.ps1 Deploy-Plugin
+          Bin\Build.ps1 Build-PluginTest
+          Bin\Build.ps1 Start-PluginTest
+      - name: Publish EnVar-Plugin.zip
+        uses: actions/upload-artifact@v7
         with:
-          name: Lib-${{ github.sha }}
-          path: Lib
-      - name: Publish Obj Artifact
-        uses: actions/upload-artifact@v1
-        with:
-          name: Obj-${{ github.sha }}
-          path: Obj
-      # Prepare distribution folder
-      - name: Create Distribution
-        run: Bin\Build.ps1 New-Distribution, Compress-Distribution
-      # Publish Distribution Artifact
-      - name: Publish Dist Artifact
-        uses: actions/upload-artifact@v1
-        with:
-          name: Dist-${{ github.sha }}
-          path: Dist
-      - name: Publish Data Artifact
-        uses: actions/upload-artifact@v1
-        with:
-          name: Data-${{ github.sha }}
-          path: Data
-      # Deploy plugin
-      - name: Deploy plugin
-        run: Bin\Build.ps1 Deploy-Plugin
-      # Build PluginTest
-      - name: Build PluginTest
-        run: Bin\Build.ps1 Build-PluginTest
-      # Publish PluginTest Artifact
-      - name: Publish PluginTest Artifact
-        uses: actions/upload-artifact@v1
-        with:
-          name: PluginTest-${{ github.sha }}
-          path: Tests\PluginTest.exe
-      # Test Plugin
-      - name: Test Plugin
-        run: Bin\Build.ps1 Start-PluginTest
-      # Publish PluginTest Log Artifact
-      - name: Publish PluginTest Log Artifact
+          name: EnVar-Plugin
+          path: Data/EnVar-Plugin.zip
+      - name: Publish PluginTest log
         if: ${{ always() }}
-        uses: actions/upload-artifact@v1
+        uses: actions/upload-artifact@v7
         with:
-          name: PluginTest-Log-${{ github.sha }}
-          path: Tests\PluginTest.log
+          name: PluginTest-Log
+          path: Tests/PluginTest.log
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download EnVar-Plugin.zip
+        uses: actions/download-artifact@v8
+        with:
+          name: EnVar-Plugin
+      # A release made in the web UI already exists when its new tag starts this run, so it only gets the zip
+      - name: Create the release or attach EnVar-Plugin.zip to it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" EnVar-Plugin.zip --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" EnVar-Plugin.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          fi

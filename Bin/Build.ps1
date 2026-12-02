@@ -111,6 +111,10 @@ function Update-Build
                 Write-Host "succeeded"
             } else {
                 Write-Host "failed"
+                if ($BuildResult.BuildLogFilePath -and (Test-Path $BuildResult.BuildLogFilePath)) {
+                    Get-Content $BuildResult.BuildLogFilePath
+                }
+                Throw "Build of $Configuration for $Platform failed: $($BuildResult.Message)"
             }
 
             $BuildResults += $BuildResult
